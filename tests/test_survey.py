@@ -1,8 +1,44 @@
+import json
 import math
+
 import pytest
 
-from haql_coords.survey import SurveyStation, SurveyPoint, minimum_curvature, vertical_section, dls
+from haql_coords.survey import (
+    DEFAULT_DLS_LIMIT,
+    SurveyFinding,
+    SurveyPoint,
+    SurveyStation,
+    check_survey,
+    dls,
+    minimum_curvature,
+    survey_certificate,
+    vertical_section,
+)
 from haql_coords.utm import latlon_to_utm, utm_to_latlon
+
+
+def _smooth():
+    return [
+        SurveyStation(md=0, inc=0, azi=0),
+        SurveyStation(md=1000, inc=0, azi=0),
+        SurveyStation(md=2000, inc=0, azi=0),
+    ]
+
+
+def _kink():
+    return [
+        SurveyStation(md=0, inc=0, azi=0),
+        SurveyStation(md=100, inc=0, azi=0),
+        SurveyStation(md=200, inc=45, azi=180),
+    ]
+
+
+def _dirty():
+    return [
+        SurveyStation(md=0, inc=-5, azi=0),
+        SurveyStation(md=0, inc=30, azi=60),
+        SurveyStation(md=500, inc=95, azi=400),
+    ]
 
 
 class TestMinimumCurvature:
@@ -159,3 +195,77 @@ class TestUTM:
         lat2, lon2 = utm_to_latlon(easting, northing, zone, hemi == 'N')
         assert lat2 == pytest.approx(0, abs=1e-4)
         assert lon2 == pytest.approx(0, abs=1e-4)
+
+
+class TestCheckSurvey:
+    def test_clean_survey_has_no_findings(self):
+        assert check_survey(_smooth()) == []
+
+    def test_dls_limit_flags_hot_segment(self):
+        ids = [f.check_id for f in check_survey(_kink(), dls_limit=2.0)]
+        assert "DLS_LIMIT" in ids
+
+    def test_every_rule_has_stable_id_and_message(self):
+        findings = check_survey(_dirty())
+        ids = sorted({f.check_id for f in findings})
+        assert "DEPTH_ORDER" in ids
+        assert "INCLINATION_RANGE" in ids
+        assert "AZIMUTH_RANGE" in ids
+        for f in findings:
+            assert isinstance(f, SurveyFinding)
+            assert f.message
+
+    def test_dls_finding_carries_value_and_limit(self):
+        hot = [f for f in check_survey(_kink(), dls_limit=2.0)
+               if f.check_id == "DLS_LIMIT"]
+        assert hot
+        assert hot[0].limit == 2.0
+        assert hot[0].value > 2.0
+
+    def test_high_limit_passes_again(self):
+        assert check_survey(_kink(), dls_limit=99.0) == []
+
+    def test_default_limit_is_defined(self):
+        assert DEFAULT_DLS_LIMIT == 2.0
+
+
+class TestSurveyCertificate:
+    def test_certificate_shape(self):
+        cert = survey_certificate(_smooth(), well="W-1", source="demo")
+        assert cert["kind"] == "haql.survey_certificate.v1"
+        assert cert["well"] == "W-1"
+        assert cert["source"] == "demo"
+        assert cert["method"] == "minimum curvature"
+        assert cert["md_last"] == 2000.0
+        assert cert["tvd_final"] == pytest.approx(2000.0, abs=0.01)
+        assert cert["closure_ft"] == pytest.approx(0.0, abs=0.01)
+        assert cert["qc_findings"] == 0
+        assert len(cert["checksum"]) == 64
+
+    def test_certificate_deterministic_and_checksum_tamper_sensitive(self):
+        c1 = survey_certificate(_smooth(), well="W-1")
+        c2 = survey_certificate(_smooth(), well="W-1")
+        assert c1 == c2
+        assert json.dumps(c1, sort_keys=True) == json.dumps(c2, sort_keys=True)
+
+        tampered = _smooth()
+        tampered[1] = SurveyStation(md=999, inc=0, azi=0)
+        c3 = survey_certificate(tampered, well="W-1")
+        assert c3["checksum"] != c1["checksum"]
+
+    def test_certificate_records_qc_findings(self):
+        cert = survey_certificate(_dirty())
+        assert cert["qc_findings"] > 0
+        assert cert["md_last"] == 500.0
+        assert cert["closure_ft"] > 0.0
+
+    def test_kinked_well_reports_dls_max_and_over_count(self):
+        cert = survey_certificate(_kink())
+        assert cert["dls_segments_over_check"] == 1
+        assert cert["dls_max_deg_per_100ft"] > DEFAULT_DLS_LIMIT
+
+    def test_empty_input_returns_null_cert(self):
+        cert = survey_certificate([])
+        assert cert["md_last"] is None
+        assert cert["tvd_final"] is None
+        assert cert["qc_findings"] == 0

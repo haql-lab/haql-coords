@@ -56,6 +56,48 @@ lat, lon = utm_to_latlon(easting=274326.50, northing=3294317.83,
 # → (29.76, -95.37)
 ```
 
+### Survey QC — catch hot doglegs before the directional plan shows a dog
+
+Anyone can compute one segment's DLS. `check_survey()` audits the *whole*
+station list with stable, machine-consumable rule ids: depth ordering,
+inclination/azimuth ranges, and dog-leg severity against a configurable
+drilling limit (default 2.0°/100 ft).
+
+```python
+from haql_coords import check_survey, SurveyStation
+
+stations = [
+    SurveyStation(md=0, inc=0, azi=0),
+    SurveyStation(md=100, inc=0, azi=0),
+    SurveyStation(md=200, inc=45, azi=180),   # hot dogleg
+]
+for f in check_survey(stations):
+    # f.md, f.check_id="DLS_LIMIT", f.value=..., f.limit=2.0
+    print(f.check_id, f.md, f.message)
+```
+
+### As-drilled survey certificate — provable, byte-for-byte
+
+`survey_certificate()` closes the loop on a real well: it recomputes the
+minimum-curvature path and emits a deterministic certificate containing
+final TVD, horizontal closure (ft), max DLS, over-limit segment count, and
+a sha256 checksum over the canonicalised station list. Same stations in →
+byte-identical certificate out; change any station → the checksum changes.
+Certify to a regulator what you actually drilled vs. what you planned.
+
+```python
+from haql_coords import survey_certificate
+
+cert = survey_certificate(stations, well="W-1", source="as-drilled")
+# {
+#   "kind": "haql.survey_certificate.v1",
+#   "well": "W-1", "method": "minimum curvature",
+#   "md_last": 200.0, "tvd_final": ..., "closure_ft": ...,
+#   "dls_max_deg_per_100ft": ..., "dls_segments_over_check": 1,
+#   "qc_findings": 1, "checksum": "<64 hex>",
+# }
+```
+
 ## API Reference
 
 ### `SurveyStation`
@@ -90,10 +132,18 @@ Convert WGS84 latitude/longitude to UTM coordinates.
 ### `utm_to_latlon(easting, northing, zone, northern) → (lat, lon)`
 Convert UTM back to WGS84 latitude/longitude.
 
+### `check_survey(stations, dls_limit=2.0) → list[SurveyFinding]`
+QC the station list: `DEPTH_ORDER`, `INCLINATION_RANGE`, `AZIMUTH_RANGE`,
+`DLS_LIMIT`. Each finding has `md`, `check_id`, `message`, `value`, `limit`.
+
+### `survey_certificate(stations, *, well="", source="") → dict`
+Deterministic as-drilled certificate (final TVD, closure, max DLS,
+over-limit count, canonical sha256 checksum). Same input ⇒ identical output.
+
 ## Testing
 
 ```bash
-pytest tests/
+pytest tests/        # 27 tests
 ```
 
 ## License

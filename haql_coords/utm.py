@@ -17,7 +17,8 @@ A6 = (35 / 3072) * E6
 
 
 def _meridian_dist(lat):
-    return A * (A0 * lat - A2 * math.sin(2 * lat) + A4 * math.sin(4 * lat) - A6 * math.sin(6 * lat))
+    return A * (A0 * lat - A2 * math.sin(2 * lat)
+                + A4 * math.sin(4 * lat) - A6 * math.sin(6 * lat))
 
 
 def latlon_to_utm(lat, lon):
@@ -46,7 +47,8 @@ def latlon_to_utm(lat, lon):
 
     y = K0 * (M + N * tan_lat * (A_val ** 2 / 2
                                   + (5 - T + 9 * C + 4 * C ** 2) * A_val ** 4 / 24
-                                  + (61 - 58 * T + T ** 2 + 600 * C - 330 * E_P2) * A_val ** 6 / 720))
+                                  + (61 - 58 * T + T ** 2 + 600 * C - 330 * E_P2)
+                                    * A_val ** 6 / 720))
 
     if lat < 0:
         northing = y + 10000000.0
@@ -85,9 +87,10 @@ def utm_to_latlon(easting, northing, zone, northern):
 
     lat = (lat1
            - (N1 * tan_lat1 / R1) * (D ** 2 / 2
-                                      - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * E_P2) * D ** 4 / 24
-                                      + (61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2
-                                         - 252 * E_P2 - 3 * C1 ** 2) * D ** 6 / 720))
+                                       - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2
+                                          - 9 * E_P2) * D ** 4 / 24
+                                       + (61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2
+                                          - 252 * E_P2 - 3 * C1 ** 2) * D ** 6 / 720))
     lon = lon0 + ((D - (1 + 2 * T1 + C1) * D ** 3 / 6
                    + (5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2
                       + 8 * E_P2 + 24 * T1 ** 2) * D ** 5 / 120) / cos_lat1)
