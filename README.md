@@ -48,10 +48,10 @@ from haql_coords import latlon_to_utm, utm_to_latlon
 
 # Lat/Lon → UTM
 easting, northing, zone, hemi = latlon_to_utm(lat=29.76, lon=-95.37)
-# → (274326.50, 3294317.83, 15, 'N')
+# → (270837.58, 3294545.31, 15, 'N')
 
 # UTM → Lat/Lon
-lat, lon = utm_to_latlon(easting=274326.50, northing=3294317.83,
+lat, lon = utm_to_latlon(easting=270837.58, northing=3294545.31,
                          zone=15, northern=True)
 # → (29.76, -95.37)
 ```
@@ -127,7 +127,8 @@ Dog-leg angle in degrees between two survey stations.
 Project horizontal displacement onto a target azimuth line.
 
 ### `latlon_to_utm(lat, lon) → (easting, northing, zone, hemisphere)`
-Convert WGS84 latitude/longitude to UTM coordinates.
+Convert WGS84 latitude/longitude to UTM coordinates. Includes the standard
+UTM zone exceptions for Norway (zone 32V) and Svalbard (31X/33X/35X/37X).
 
 ### `utm_to_latlon(easting, northing, zone, northern) → (lat, lon)`
 Convert UTM back to WGS84 latitude/longitude.

@@ -25,6 +25,20 @@ def latlon_to_utm(lat, lon):
     zone = math.floor((lon + 180) / 6) + 1
     zone = max(1, min(60, zone))
 
+    # UTM standard zone exceptions (NGA/Snyder): zone 32V in southwestern
+    # Norway, and zones 31X/33X/35X/37X across Svalbard.
+    if 56.0 <= lat < 64.0 and 3.0 <= lon < 12.0:
+        zone = 32
+    elif 72.0 <= lat <= 84.0 and 0.0 <= lon < 42.0:
+        if lon < 9.0:
+            zone = 31
+        elif lon < 21.0:
+            zone = 33
+        elif lon < 33.0:
+            zone = 35
+        else:
+            zone = 37
+
     lon0 = math.radians(-177 + (zone - 1) * 6)
     lat_r = math.radians(lat)
     lon_r = math.radians(lon)

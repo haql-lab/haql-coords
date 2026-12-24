@@ -197,6 +197,64 @@ class TestUTM:
         assert lon2 == pytest.approx(0, abs=1e-4)
 
 
+class TestUTMReference:
+    """Checks against published NGS datasheet UTM coordinates and EPSG CRS.
+
+    Datasheets (downloaded from https://geodesy.noaa.gov/cgi-bin/ds_mark.prl):
+      GN0466 (PEDERNAL, NAD 83(1992)): 36 09 47.71930 N, 106 30 13.81906 W,
+             UTM zone 13N = E 364,737.746 m, N 4,003,103.717 m.
+      LX4113 (BUTTERMILK, NAD 83(1996)): 41 06 36.37123 N, 73 48 37.47542 W,
+             UTM zone 18N = E 599,880.669 m, N 4,551,661.476 m.
+    EPSG:32631/32632/32633/32635/32637 values were computed with PROJ 9.8.1
+    using the EPSG registry definitions for the UTM zones.
+    """
+
+    def test_ngs_gn0466(self):
+        lat = 36 + 9 / 60 + 47.71930 / 3600
+        lon = -(106 + 30 / 60 + 13.81906 / 3600)
+        e, n, zone, hemi = latlon_to_utm(lat, lon)
+        assert zone == 13 and hemi == "N"
+        assert e == pytest.approx(364737.746, abs=0.01)
+        assert n == pytest.approx(4003103.717, abs=0.01)
+        lat2, lon2 = utm_to_latlon(364737.746, 4003103.717, 13, True)
+        assert lat2 == pytest.approx(lat, abs=1e-7)
+        assert lon2 == pytest.approx(lon, abs=1e-7)
+
+    def test_ngs_lx4113(self):
+        lat = 41 + 6 / 60 + 36.37123 / 3600
+        lon = -(73 + 48 / 60 + 37.47542 / 3600)
+        e, n, zone, hemi = latlon_to_utm(lat, lon)
+        assert zone == 18 and hemi == "N"
+        assert e == pytest.approx(599880.669, abs=0.01)
+        assert n == pytest.approx(4551661.476, abs=0.01)
+        lat2, lon2 = utm_to_latlon(599880.669, 4551661.476, 18, True)
+        assert lat2 == pytest.approx(lat, abs=1e-7)
+        assert lon2 == pytest.approx(lon, abs=1e-7)
+
+    def test_norway_zone_32_exception(self):
+        e, n, zone, hemi = latlon_to_utm(60.0, 5.0)
+        assert zone == 32 and hemi == "N"
+        assert e == pytest.approx(276979.926, abs=0.01)  # EPSG:32632
+        assert n == pytest.approx(6658157.202, abs=0.01)
+        lat2, lon2 = utm_to_latlon(e, n, zone, True)
+        assert lat2 == pytest.approx(60.0, abs=1e-6)
+        assert lon2 == pytest.approx(5.0, abs=1e-6)
+
+    def test_svalbard_zone_exceptions(self):
+        # EPSG:32631/32633/32635/32637 at 78 N
+        cases = [
+            (8.9, 31, 636716.846, 8665261.550),
+            (9.0, 33, 360973.604, 8665496.996),
+            (21.0, 35, 360973.604, 8665496.996),
+            (33.0, 37, 360973.604, 8665496.996),
+            (41.9, 37, 567282.209, 8660035.493),
+        ]
+        for lon, expected_zone, expected_e, expected_n in cases:
+            e, n, zone, hemi = latlon_to_utm(78.0, lon)
+            assert zone == expected_zone and hemi == "N"
+            assert e == pytest.approx(expected_e, abs=0.01)
+            assert n == pytest.approx(expected_n, abs=0.01)
+
 class TestCheckSurvey:
     def test_clean_survey_has_no_findings(self):
         assert check_survey(_smooth()) == []
